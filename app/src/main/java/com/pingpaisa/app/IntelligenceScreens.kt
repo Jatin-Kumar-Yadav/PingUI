@@ -290,6 +290,36 @@ internal fun ForecastScreen(menu: () -> Unit, back: () -> Unit, ui: ForecastUi =
                     if (alert.opensBudgets || ui.actualPath == null) NativeIcon(R.drawable.ic_pingpaisa_chevron, 18.dp, Color(0xFF9D8581))
                 }
                 }
+                if (ui.categories.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    ForecastCategoryCard(ui.categories, ui.categoriesNote)
+                }
+            }
+        }
+    }
+}
+
+/** The month's estimate split by category; each bar shows how much of the estimate is already spent. */
+@Composable
+private fun ForecastCategoryCard(rows: List<ForecastCategory>, note: String) {
+    Column(Modifier.fillMaxWidth().claySurface(RoundedCornerShape(26.dp), shadow = ClayShadow.Raised).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
+            NativeText("Expected by category", 15.sp, tracking = (-.375).sp)
+            NativeText(note, 7.sp, Color(0xFF9A9B98), modifier = Modifier.padding(top = 2.dp))
+        }
+        rows.forEach { row ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ClayBadge(row.icon, row.tone, small = true)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NativeText(row.name, 9.sp, weight = FontWeight.Bold, maxLines = 2, modifier = Modifier.weight(1f))
+                        NativeText(row.expected, 9.sp, weight = FontWeight.Bold, maxLines = 1)
+                    }
+                    MiniProgress(row.fraction, Color(0xFF9589C3), Modifier.padding(vertical = 4.dp), 5.dp)
+                    NativeText(row.detail, 7.sp, Color(0xFF77717F))
+                    row.overBudget?.let { NativeText(it, 7.sp, Color(0xFFB4605E), FontWeight.Bold) }
+                }
             }
         }
     }

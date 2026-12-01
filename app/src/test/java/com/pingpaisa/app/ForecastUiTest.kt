@@ -35,9 +35,53 @@ class ForecastUiTest {
         assertEquals("₹23,000", u.projected)   // 21,000 + 100 a day x 20
     }
 
-    @Test fun incomeIsIgnoredAndOnlyThisMonthCounts() {
-        val u = ui(listOf(tx(1000.0, "05/11/25"), tx(9000.0, "05/11/25", type = "income"), tx(5000.0, "20/10/25")), outflow = 1000.0)
+    @Test fun incomeIsIgnored() {
+        val u = ui(listOf(tx(1000.0, "05/11/25"), tx(9000.0, "05/11/25", type = "income"), tx(9000.0, "05/10/25", type = "income")), outflow = 1000.0)
         assertEquals("₹3,000", u.projected)
+        assertEquals("Based on your spending so far this month", u.subtitle)   // past income is no history
+    }
+
+    // ------------------------------------------------ learning from earlier months
+
+    private fun december(day: Int, all: List<Transaction>, outflow: Double, recurring: List<RecurringItem> = emptyList()) =
+        ForecastUi.from(all, recurring, outflow, 50000.0, emptyList(), LocalDate.of(2026, 12, day), Locale.US)
+
+    @Test fun aNewMonthStartsFromPastSpending() {
+        val subscription = RecurringItem(name = "Netflix", amount = 699.0, category = "Bills", dayOfMonth = 5)
+        val u = december(1, listOf(tx(30500.0, "10/11/26")), outflow = 699.0, recurring = listOf(subscription))
+        assertEquals("₹30,215", u.projected)   // 699 + 30 days x (30/31 of 30,500 / 30)
+        assertEquals("Based on this month and your spending in November", u.subtitle)
+        assertEquals("Day 1 of 31", u.confidenceText)
+    }
+
+    @Test fun oneLargePaymentOnDayOneIsNotTreatedAsDaily() {
+        val u = december(1, listOf(tx(30500.0, "10/11/26"), tx(10000.0, "01/12/26")), outflow = 10699.0)
+        assertEquals("₹49,893", u.projected)   // without history it would be over 3 lakh
+    }
+
+    @Test fun thisMonthWeighsMoreAsDaysPass() {
+        val november = tx(30000.0, "10/11/26")                                       // 1,000 a day
+        val halfway = december(15, listOf(november, tx(7500.0, "10/12/26")), outflow = 7500.0)
+        assertEquals("₹19,629", halfway.projected)
+        val lastDay = december(31, listOf(november, tx(15500.0, "10/12/26")), outflow = 15500.0)
+        assertEquals("₹15,500", lastDay.projected)
+    }
+
+    @Test fun onlyTheThreeMonthsBeforeCountAndEmptyOnesAreSkipped() {
+        val old = tx(99999.0, "05/07/25")                                            // four months back
+        val one = ui(listOf(old, tx(3100.0, "05/08/25")), outflow = 0.0)
+        assertEquals("₹1,333", one.projected)                                        // 20 days x 2/3 of 100
+        assertEquals("Based on this month and your spending in August", one.subtitle)
+        val two = ui(listOf(old, tx(3100.0, "05/08/25"), tx(3100.0, "05/10/25")), outflow = 0.0)
+        assertEquals("₹1,333", two.projected)
+        assertEquals("Based on this month and 2 earlier months", two.subtitle)
+    }
+
+    @Test fun pastRecurringPaymentsAreNotDailySpending() {
+        val rent = RecurringItem(name = "Landlord", amount = 15000.0, category = "Rent", dayOfMonth = 1)
+        val u = ui(listOf(tx(15000.0, "01/10/25", recipient = "Landlord"), tx(3100.0, "05/10/25")),
+            outflow = 15000.0, recurring = listOf(rent))
+        assertEquals("₹16,333", u.projected)
     }
 
     @Test fun verdictAgainstIncome() {
@@ -53,6 +97,72 @@ class ForecastUiTest {
         assertEquals("Food & Dining may cross its budget", a.title)
         assertTrue(a.text.contains("₹1,000"))   // 9,000 at this pace vs 8,000
         assertTrue(a.opensBudgets)
+    }
+
+    // ------------------------------------------------ expected by category
+
+    @Test fun categoriesAddUpToTheForecast() {
+        val netflix = RecurringItem(name = "Netflix", amount = 699.0, category = "Miscellaneous", dayOfMonth = 5)
+        val all = listOf(
+            tx(26900.0, "10/11/26", category = "Uncategorized", recipient = "A"),
+            tx(1600.0, "25/11/26", category = "Grocery", recipient = "Blinkit"),
+            tx(900.0, "20/11/26", category = "Food & Dining"),
+            tx(500.0, "01/12/26", category = "Grocery", recipient = "Blinkit"))
+        val u = december(1, all, outflow = 1199.0, recurring = listOf(netflix))
+        assertEquals(u.projectedAmount, u.categories.sumOf { it.amount }, 0.001)
+        assertEquals(listOf("Uncategorized", "Grocery", "Food & Dining", "Miscellaneous"), u.categories.map { it.name })
+        assertEquals("₹500 spent so far", u.categories[1].detail)
+        assertEquals("₹0 spent so far", u.categories[0].detail)
+        assertEquals("Estimates, largest first", u.categoriesNote)
+    }
+
+    @Test fun anUnpaidRecurringPaymentUsesTheCategoryItWasPaidUnder() {
+        val netflix = RecurringItem(name = "Netflix", amount = 699.0, category = "Miscellaneous", dayOfMonth = 5)
+        val past = tx(649.0, "05/11/26", category = "Digital Subscriptions & Software", recipient = "netflix ")
+        val u = december(1, listOf(past), outflow = 699.0, recurring = listOf(netflix))
+        val row = u.categories.single()
+        assertEquals("Digital Subscriptions & Software", row.name)
+        assertEquals("₹699", row.expected)   // once, not also as daily spending
+    }
+
+    @Test fun sipsNotPaidYetAreLeftOut() {
+        val sip = RecurringItem(name = "Index fund", amount = 5000.0, category = "Financial Services", dayOfMonth = 5, type = "SIP")
+        val u = december(1, emptyList(), outflow = 0.0, recurring = listOf(sip))
+        assertTrue(u.categories.isEmpty())
+    }
+
+    @Test fun smallCategoriesShareALastRow() {
+        val all = (1..8).map { tx(it * 100.0, "05/11/25", category = "C$it") }
+        val u = ui(all)
+        assertEquals(listOf("C8", "C7", "C6", "C5", "C4", "Everything else"), u.categories.map { it.name })
+        assertEquals(u.projectedAmount, u.categories.sumOf { it.amount }, 0.001)
+        assertEquals("₹600 spent so far", u.categories.last().detail)
+        assertEquals("Early estimate, based only on this month", u.categoriesNote)
+        // six categories all fit, so none is hidden behind a single "Everything else"
+        assertEquals("C1", ui(all.take(6)).categories.last().name)
+    }
+
+    @Test fun rowAndAlertAgreeOnBudgets() {
+        val budgets = listOf(Budget("Food & Dining", 8000.0))
+        val u = ui(listOf(tx(3000.0, "05/11/25")), budgets = budgets)
+        assertEquals("₹1,000 over budget", u.categories.single().overBudget)
+        assertTrue(u.alert!!.text.contains("₹1,000"))
+        assertNull(ui(listOf(tx(2000.0, "05/11/25")), budgets = budgets).categories.single().overBudget)
+    }
+
+    @Test fun oneEarlyPaymentNoLongerSetsOffTheBudgetAlert() {
+        val budgets = listOf(Budget("Grocery", 5000.0))
+        val november = tx(3000.0, "10/11/26", category = "Grocery")
+        val december = tx(1000.0, "01/12/26", category = "Grocery")
+        val u = ForecastUi.from(listOf(november, december), emptyList(), 1000.0, 50000.0, budgets, LocalDate.of(2026, 12, 1), Locale.US)
+        assertNull(u.categories.single().overBudget)     // about 4,900; the old pace rule said 31,000
+        assertEquals("Grocery is your biggest spend", u.alert!!.title)
+    }
+
+    @Test fun budgetAlertFromPastSpendingBeforeAnyPayment() {
+        val u = ForecastUi.from(listOf(tx(9000.0, "10/11/26")), emptyList(), 0.0, 50000.0,
+            listOf(Budget("Food & Dining", 5000.0)), LocalDate.of(2026, 12, 1), Locale.US)
+        assertEquals("Food & Dining may cross its budget", u.alert!!.title)
     }
 
     @Test fun biggestCategoryWhenNoBudgetIsCrossed() {

@@ -51,7 +51,7 @@ object SpendingHistory {
         thisMonthTransactions(transactions).sumOf { it.amount }
 
     /** Recurring types that are money spent and so lower the savings rate. SIPs are savings, not spending. */
-    private val OUTFLOW_TYPES = setOf("EMI", "Other")
+    val OUTFLOW_TYPES = setOf("EMI", "Other")
 
     /**
      * Money that actually leaves the account this month:
