@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -132,6 +134,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** How much larger than the design the app's text is drawn. */
+private const val TEXT_SCALE = 1.1f
+
 /**
  * [vm] is the live app state. It is null only in Android Studio previews and the
  * screenshot tests, which have no database and keep showing the design's sample data.
@@ -142,8 +147,11 @@ internal fun PingPaisa(initialScreen: Screen = Screen.Onboarding, vm: AppViewMod
         background = Clay.Cream, surface = Clay.Cream, onSurface = Clay.Ink,
         secondaryContainer = Clay.Sage, onSecondaryContainer = Clay.Ink)
     MaterialTheme(colorScheme = colors, typography = PingPaisaTypography) {
+    // All text 10% larger than the design (on top of the phone's own font size); layout sizes stay the same.
+    val density = LocalDensity.current
     // Clay squish press feedback for every clickable, replacing the Material ripple.
-    CompositionLocalProvider(LocalIndication provides ClayPressIndication) {
+    CompositionLocalProvider(LocalIndication provides ClayPressIndication,
+        LocalDensity provides Density(density.density, density.fontScale * TEXT_SCALE)) {
         var current by rememberSaveable { mutableStateOf(initialScreen) }
         var history by rememberSaveable { mutableStateOf(listOf<Screen>()) }
         var goingBack by remember { mutableStateOf(false) }
