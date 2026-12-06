@@ -181,8 +181,12 @@ internal fun DetailScreen(
         null -> DetailSample(menu, back)
         DetailLoad.Loading -> Box(Modifier.fillMaxSize())
         DetailLoad.Missing -> DetailMissing(menu, back)
-        is DetailLoad.Found -> DetailReal(menu, back, remember(load) { DetailUi.from(load.transaction, LocalDate.now()) },
-            categories) { category, note -> onSave(load.transaction, category, note) }
+        // key(id): the Detail screen's saved state is kept per screen, not per transaction, so
+        // without it the note and category typed on one transaction reappear on the next one opened.
+        is DetailLoad.Found -> key(load.transaction.id) {
+            DetailReal(menu, back, remember(load) { DetailUi.from(load.transaction, LocalDate.now()) },
+                categories) { category, note -> onSave(load.transaction, category, note) }
+        }
     }
 }
 
