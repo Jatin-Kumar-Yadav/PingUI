@@ -69,6 +69,30 @@ class CashFlowUiTest {
         assertEquals(0f, u.months.first().incomeFraction, 0f)
     }
 
+    @Test fun everyMonthHasItsOwnSummary() {
+        val u = ui(listOf(tx(2000.0, "05/10/25", "income"), tx(8000.0, "06/10/25"), tx(4000.0, "07/09/25")), outflow = 12000.0)
+        val oct = u.months[4]
+        assertEquals("October", oct.fullName)
+        assertEquals("₹52,000", oct.moneyIn)
+        assertEquals("₹8,000", oct.moneyOut)
+        assertEquals("+4.0%", oct.moneyInChange)    // 52,000 vs September's 50,000
+        assertEquals("+100.0%", oct.moneyOutChange) // 8,000 vs 4,000
+    }
+
+    @Test fun firstMonthAndEmptyMonthsHaveNoChange() {
+        val u = ui(listOf(tx(100.0, "10/09/25")))
+        assertNull(u.months[0].moneyInChange)        // nothing before June on the chart
+        assertNull(u.months[3].moneyInChange)        // August was before the first transaction
+        assertEquals("₹0", u.months[2].moneyOut)
+    }
+
+    @Test fun thisMonthSummaryMatchesTheTopLevelFigures() {
+        val u = ui(listOf(tx(20000.0, "05/10/25")), outflow = 10000.0)
+        assertEquals(u.moneyOut, u.months.last().moneyOut)
+        assertEquals(u.moneyOutChange, u.months.last().moneyOutChange)
+        assertEquals(u.moneyIn, u.months.last().moneyIn)
+    }
+
     @Test fun invalidDatesAreIgnored() {
         assertEquals(0.0, ui(listOf(tx(900.0, "31/02/25"))).months[4].expenses, 0.0)
     }

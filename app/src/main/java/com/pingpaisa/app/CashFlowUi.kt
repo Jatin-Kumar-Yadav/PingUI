@@ -10,8 +10,17 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** One pair of bars. The fractions (0..1) are relative to the biggest value on the chart. */
-internal data class FlowMonth(val label: String, val income: Double, val expenses: Double, val incomeFraction: Float, val expenseFraction: Float)
+/**
+ * One pair of bars. The fractions (0..1) are relative to the biggest value on the chart.
+ * The texts are what the Month summary shows when this month is tapped; the changes are
+ * against the month before it (null when there is nothing to compare with).
+ */
+internal data class FlowMonth(
+    val label: String, val income: Double, val expenses: Double, val incomeFraction: Float, val expenseFraction: Float,
+    val fullName: String = label,
+    val moneyIn: String = "", val moneyInChange: String? = null,
+    val moneyOut: String = "", val moneyOutChange: String? = null
+)
 
 /** Everything the Cash flow screen shows. A null change means "nothing to compare with", so no badge. */
 internal data class CashFlowUi(
@@ -50,8 +59,12 @@ internal data class CashFlowUi(
             }
             val top = values.maxOf { maxOf(it.second.first, it.second.second) }
             fun frac(v: Double) = if (top <= 0 || v <= 0) 0f else (v / top).toFloat().coerceAtLeast(0.02f)
-            val months = values.map { (m, io) ->
-                FlowMonth(m.month.getDisplayName(TextStyle.SHORT, locale), io.first, io.second, frac(io.first), frac(io.second))
+            val months = values.mapIndexed { i, (m, io) ->
+                val before = values.getOrNull(i - 1)?.second
+                FlowMonth(m.month.getDisplayName(TextStyle.SHORT, locale), io.first, io.second, frac(io.first), frac(io.second),
+                    fullName = m.month.getDisplayName(TextStyle.FULL, locale),
+                    moneyIn = Money.inr(io.first), moneyInChange = before?.let { changeText(io.first, it.first) },
+                    moneyOut = Money.inr(io.second), moneyOutChange = before?.let { changeText(io.second, it.second) })
             }
 
             val now = months.last()

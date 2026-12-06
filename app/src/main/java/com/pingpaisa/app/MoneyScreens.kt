@@ -736,6 +736,9 @@ internal fun MiniProgress(value: Float, color: Color, modifier: Modifier = Modif
 
 @Composable
 internal fun FlowScreen(menu: () -> Unit, back: () -> Unit, ui: CashFlowUi = CashFlowUi.Sample) {
+    // The month tapped on the chart (index into ui.months); null until a tap, so the screen opens as designed.
+    var picked by rememberSaveable { mutableStateOf<Int?>(null) }
+    val shown = picked?.takeIf { it in ui.months.indices }
     ScreenScroll {
         NativeHeader("Cash flow", "LAST 6 MONTHS", menu, back)
         Spacer(Modifier.height(18.dp))
@@ -766,19 +769,26 @@ internal fun FlowScreen(menu: () -> Unit, back: () -> Unit, ui: CashFlowUi = Cas
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
                 val grow = rememberEntrance(200, 900)
                 val fromBottom = Modifier.graphicsLayer { scaleY = grow.value; transformOrigin = TransformOrigin(.5f, 1f) }
-                ui.months.forEach { bars ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(Modifier.height(180.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                ui.months.forEachIndexed { i, bars ->
+                    val dimmed = shown != null && shown != i
+                    Column(Modifier.weight(1f).clickable(onClickLabel = "Show ${bars.fullName}") { picked = if (shown == i) null else i },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.height(180.dp).alpha(if (dimmed) .35f else 1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Box(fromBottom.width(11.dp).fillMaxHeight(bars.incomeFraction).background(Color(0xFF91B4A8), RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
                             Box(fromBottom.width(11.dp).fillMaxHeight(bars.expenseFraction).background(Color(0xFFEFC8A6), RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
                         }
-                        NativeText(bars.label, 7.sp, Color(0xFF969895), modifier = Modifier.padding(vertical = 7.dp))
+                        NativeText(bars.label, 7.sp, if (shown == i) Color(0xFF4F5A53) else Color(0xFF969895),
+                            if (shown == i) FontWeight.ExtraBold else FontWeight.Normal, Modifier.padding(vertical = 7.dp))
                     }
                 }
             }
         }
-        NativeText("Month summary", 12.sp, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
-        listOf(Triple("Money in", ui.moneyIn, ui.moneyInChange), Triple("Money out", ui.moneyOut, ui.moneyOutChange)).forEachIndexed { i, item ->
+        // A tapped month other than this one fills the summary cards; otherwise they show this month, as before.
+        val month = shown?.takeIf { it != ui.months.lastIndex }?.let { ui.months[it] }
+        NativeText(month?.let { "${it.fullName} summary" } ?: "Month summary", 12.sp, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
+        val summary = if (month == null) listOf(Triple("Money in", ui.moneyIn, ui.moneyInChange), Triple("Money out", ui.moneyOut, ui.moneyOutChange))
+            else listOf(Triple("Money in", month.moneyIn, month.moneyInChange), Triple("Money out", month.moneyOut, month.moneyOutChange))
+        summary.forEachIndexed { i, item ->
             Row(Modifier.padding(bottom = 9.dp).fillMaxWidth().claySurface(RoundedCornerShape(20.dp), Color(0xFFFAF8F5)).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ClayBadge(if (i == 0) R.drawable.ic_pingpaisa_wallet else R.drawable.ic_pingpaisa_bag, if (i == 0) Tone.Sage else Tone.Peach)
